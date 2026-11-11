@@ -264,6 +264,46 @@ else
     fail "proxy for SIGINT test starts" "$(head -c 200 "$ERR")"
 fi
 
+# The self-pipe wakes the event loop immediately, so the exit must be fast
+# (the loop timeout is 1 s; anything well below it proves the wake-up works).
+next_port
+start_proxy -u https://dns.example -p "$port"
+if wait_listening "$ERR" 4 "$PID"; then
+    sleep 0.3   # let the loop fall asleep in curl_multi_poll()
+    signal_time=${EPOCHREALTIME/,/.}
+    stop_proxy TERM
+    exit_time=${EPOCHREALTIME/,/.}
+    elapsed_ms=$(awk -v s="$signal_time" -v e="$exit_time" 'BEGIN { printf "%d", (e - s) * 1000 }')
+    if [ "$STOP_RC" = 0 ] && [ "$elapsed_ms" -lt 500 ]; then
+        pass "SIGTERM wakes the loop at once (exit 0 after ${elapsed_ms} ms)"
+    else
+        fail "SIGTERM wakes the loop at once" "rc=$STOP_RC after ${elapsed_ms} ms"
+    fi
+else
+    kill -KILL "$PID" 2>/dev/null; wait "$PID" 2>/dev/null
+    fail "proxy for SIGTERM timing test starts" "$(head -c 200 "$ERR")"
+fi
+
+# ---------------------------------------------------------------------------
+echo "== outstanding request cap =="
+next_port
+start_proxy -u https://dns.example -p "$port"
+if wait_listening "$ERR" 4 "$PID"; then
+    cap_line=$(grep -E '^max outstanding upstream requests: [0-9]+$' "$ERR")
+    cap=${cap_line##* }
+    first_listening=$(grep -n '^listening on ' "$ERR" | head -n 1 | cut -d: -f1)
+    cap_line_number=$(grep -n '^max outstanding upstream requests: ' "$ERR" | head -n 1 | cut -d: -f1)
+    if [ -n "$cap" ] && [ "$cap" -ge 64 ] && [ "$cap_line_number" -lt "$first_listening" ]; then
+        pass "cap $cap (>= 64) printed on stderr before 'listening on'"
+    else
+        fail "cap >= 64 printed on stderr before 'listening on'" "stderr: $(tr '\n' '|' <"$ERR")"
+    fi
+    stop_proxy TERM || fail "proxy exits 0 after cap test" "rc=$STOP_RC"
+else
+    kill -KILL "$PID" 2>/dev/null; wait "$PID" 2>/dev/null
+    fail "proxy for cap test starts" "$(head -c 200 "$ERR")"
+fi
+
 # ---------------------------------------------------------------------------
 echo "== stdout carries only the help text and the query log =="
 
