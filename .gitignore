@@ -1,0 +1,14 @@
+# build artifacts
+/isa-dnsproxy
+/build/
+*.o
+*.d
+
+# test outputs
+/tests/out/
+
+# OS / editor files
+.DS_Store
+*.swp
+.vscode/
+.idea/
