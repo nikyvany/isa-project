@@ -5,7 +5,11 @@ CC ?= cc
 # _DEFAULT_SOURCE: with -std=c17 glibc hides POSIX/BSD functions (getaddrinfo, sigaction, ...)
 CFLAGS ?= -O2
 CFLAGS += -std=c17 -Wall -Wextra -pedantic -D_DEFAULT_SOURCE
-LDLIBS ?=
+# libcurl (DoH transport): flags from pkg-config when available, plain -lcurl otherwise
+CURL_CFLAGS := $(shell pkg-config --cflags libcurl 2>/dev/null)
+CURL_LIBS := $(shell pkg-config --libs libcurl 2>/dev/null || echo -lcurl)
+CFLAGS += $(CURL_CFLAGS)
+LDLIBS += $(CURL_LIBS)
 
 TARGET := isa-dnsproxy
 SRC_DIR := src
@@ -32,6 +36,8 @@ NixDevShellName:
 
 test: $(TARGET)
 	bash tests/run_tests.sh
+	python3 tests/test_forwarding.py
+	python3 tests/test_tcp.py
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET) tests/out

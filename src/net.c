@@ -3,6 +3,9 @@
 #include <errno.h>
 #include <stdint.h> // For uint16_t
 #include <unistd.h> // For close function
+#include <fcntl.h> // For fcntl, O_NONBLOCK
+#include <limits.h> // For OPEN_MAX (macOS)
+#include <sys/resource.h> // For getrlimit, setrlimit
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <sys/types.h>
@@ -117,7 +120,39 @@ static int create_socket(int family, int socktype, const char *address, int port
         return -1;
     }
 
+    // The event loop must never block in recvfrom()/accept(): a readiness report may be stale
+    // (e.g. a TCP client that disconnected before accept()), so the sockets are non-blocking
+    int flags = fcntl(sockfd, F_GETFL);
+    if (flags == -1 || fcntl(sockfd, F_SETFL, flags | O_NONBLOCK) == -1) {
+        fprintf(stderr, "Error: cannot make socket non-blocking: %s\n", strerror(errno));
+        close(sockfd);
+        return -1;
+    }
+
     return sockfd;
+}
+
+void raise_fd_limit(void) {
+    struct rlimit limit;
+    rlim_t wanted;
+
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0) {
+        return; // keep the current limit
+    }
+    wanted = limit.rlim_max;
+#ifdef OPEN_MAX
+    // Platform-dependent: on macOS the hard limit may be RLIM_INFINITY, but setrlimit() refuses
+    // a soft limit above OPEN_MAX (Linux does not define OPEN_MAX)
+    if (wanted > OPEN_MAX) {
+        wanted = OPEN_MAX;
+    }
+#endif
+    if (limit.rlim_cur < wanted) {
+        limit.rlim_cur = wanted;
+        if (setrlimit(RLIMIT_NOFILE, &limit) != 0) {
+            fprintf(stderr, "Warning: cannot raise the limit of open files: %s\n", strerror(errno));
+        }
+    }
 }
 
 int open_listeners(const char *address, int port, Listener_set *set) {

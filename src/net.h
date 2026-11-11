@@ -23,4 +23,8 @@ void print_listeners(const Listener_set *set);
 
 void close_listeners(Listener_set *set);
 
+// Raises the soft limit of open file descriptors to the hard limit: every outstanding
+// upstream request and every TCP client needs its own descriptor
+void raise_fd_limit(void);
+
 #endif
