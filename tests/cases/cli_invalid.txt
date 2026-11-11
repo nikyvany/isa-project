@@ -1,0 +1,63 @@
+# Created with AI assistance (Claude, Anthropic).
+# Invalid command lines: the proxy must exit with the given code, print nothing on stdout
+# and an error message on stderr.
+# Format: <expected exit code> <arguments>   (arguments are split by the shell, quotes work)
+# {DIR} is replaced by the tests/cases/files directory.
+
+# missing / unknown arguments
+64
+64 -p 5300
+64 -z {DIR}/empty.txt
+64 -u https://dns.example/dns-query --unknown
+64 -u https://dns.example/dns-query extra
+64 -u
+
+# -u: not an http(s) URL or repeated
+64 -u ftp://dns.example/dns-query
+64 -u dns.example
+64 -u https://
+64 -u http://
+64 -u https:///dns-query
+64 -u ""
+64 -u https://a.example -u https://b.example
+
+# -p: out of range, not a number, repeated, missing value
+64 -u https://dns.example -p 0
+64 -u https://dns.example -p 65536
+64 -u https://dns.example -p -1
+64 -u https://dns.example -p +53
+64 -u https://dns.example -p abc
+64 -u https://dns.example -p 53abc
+64 -u https://dns.example -p ""
+64 -u https://dns.example -p 99999999999999999999
+64 -u https://dns.example -p 5300 -p 5301
+64 -u https://dns.example -p
+
+# -a: hostname, brackets, zone index, invalid, repeated
+64 -u https://dns.example -a localhost
+64 -u https://dns.example -a [::1]
+64 -u https://dns.example -a fe80::1%lo0
+64 -u https://dns.example -a 1.2.3
+64 -u https://dns.example -a 256.1.1.1
+64 -u https://dns.example -a 127.0.0.1 -a ::1
+64 -u https://dns.example -a
+
+# -w: out of range, not a number, repeated
+64 -u https://dns.example -w 0
+64 -u https://dns.example -w 3601
+64 -u https://dns.example -w 1.5
+64 -u https://dns.example -w 3s
+64 -u https://dns.example -w 3 -w 4
+64 -u https://dns.example -w
+
+# -z / -b: missing value
+64 -u https://dns.example -z
+64 -u https://dns.example -b
+
+# -z / -b: not a readable regular file -> EX_CONFIG
+78 -u https://dns.example -z {DIR}/does-not-exist.zone
+78 -u https://dns.example -b {DIR}/does-not-exist.txt
+78 -u https://dns.example -z {DIR}
+78 -u https://dns.example -b {DIR}
+78 -u https://dns.example -b -
+78 -u https://dns.example -b {DIR}/empty.txt -b {DIR}/does-not-exist.txt

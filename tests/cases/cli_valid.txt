@@ -1,0 +1,17 @@
+# Created with AI assistance (Claude, Anthropic).
+# Valid command lines: the proxy must start, print the expected number of
+# "listening on" lines on stderr, keep stdout empty and exit 0 after SIGTERM.
+# Format: <expected listening lines> <arguments>
+# {PORT} is replaced by a free port, {DIR} by the tests/cases/files directory.
+
+4 -u https://dns.example/dns-query -p {PORT}
+4 -p {PORT} -u http://127.0.0.1:8080/dns-query
+4 -u https://dns.example/dns-query -p {PORT} -w 1
+4 -u https://dns.example/dns-query -p {PORT} -w 3600 --insecure
+4 --insecure -w 10 -p {PORT} -u https://dns.example/dns-query
+2 -u https://dns.example/dns-query -p {PORT} -a 127.0.0.1
+2 -u https://dns.example/dns-query -p {PORT} -a ::1
+2 -u https://dns.example/dns-query -p {PORT} -a 0.0.0.0
+2 -u https://dns.example/dns-query -p {PORT} -a ::
+4 -u https://dns.example/dns-query -p {PORT} -z {DIR}/home.lan.zone -b {DIR}/ads.txt
+4 -u https://dns.example/dns-query -p {PORT} -z {DIR}/home.lan.zone -z {DIR}/empty.txt -b {DIR}/ads.txt -b {DIR}/empty.txt
