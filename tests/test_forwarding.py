@@ -397,6 +397,46 @@ class ForwardingTest(unittest.TestCase):
             self.assertEqual(results[index], build_answer(query))
         self.assertLess(elapsed, 4.0, "requests were not processed in parallel")
 
+    def test_queries_above_cap_answered_servfail_at_once(self):
+        # 300 queries to an upstream delayed by 2 s: the first 256 wait for it, the rest is
+        # above the cap and must be answered SERVFAIL immediately; every query gets one answer
+        cap = 256
+        count = 300
+        proxy = self.start_proxy("/delay-2", timeout=5)
+        cap_lines = [line for line in proxy.stderr_lines if line.startswith("max outstanding upstream requests:")]
+        self.assertEqual(cap_lines, ["max outstanding upstream requests: %d" % cap])
+
+        queries = {0x2000 + i: build_query(0x2000 + i, "cap%d.example" % i) for i in range(count)}
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
+        try:
+            start = time.monotonic()
+            for query in queries.values():
+                sock.sendto(query, ("127.0.0.1", proxy.port))
+            answers = {}
+            servfail_times = []
+            sock.settimeout(6)
+            while len(answers) < count:
+                response, _ = sock.recvfrom(65535)
+                query_id = struct.unpack("!H", response[:2])[0]
+                self.assertNotIn(query_id, answers, "exactly one answer per query")
+                answers[query_id] = response
+                if rcode_of(response) == 2:
+                    servfail_times.append(time.monotonic() - start)
+        finally:
+            sock.close()
+
+        self.assertGreaterEqual(len(servfail_times), count - cap, "queries above the cap get SERVFAIL")
+        immediate = [t for t in servfail_times if t < 1.0]
+        self.assertGreaterEqual(len(immediate), count - cap, "SERVFAIL above the cap must not wait for the upstream")
+        for query_id, response in answers.items():
+            if rcode_of(response) == 2:
+                self.assert_servfail(queries[query_id], response)
+
+        # The cap is released after the answers: a new query is forwarded again
+        query = build_query(0x2fff, "after-cap.example")
+        self.assertEqual(proxy.query(query, timeout=4), build_answer(query))
+
     # --- dropped messages (steps 1 and 2)
 
     def test_short_and_response_messages_dropped(self):

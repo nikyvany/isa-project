@@ -245,6 +245,47 @@ class TcpTest(unittest.TestCase):
         self.assertEqual(proxy.process.wait(2), 0)
         self.assertLess(time.monotonic() - start, 2.0)
 
+    def test_sigterm_answers_inflight_udp_and_tcp_queries(self):
+        proxy = self.start_proxy("/delay-5", timeout=10)
+        tcp_queries = [build_query(0x9000 + i, "tcp-inflight%d.example" % i) for i in range(3)]
+        udp_query = build_query(0x9100, "udp-inflight.example")
+        tcp_socket = self.connect(proxy)
+        tcp_socket.sendall(b"".join(frame(query) for query in tcp_queries))
+        udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sockets.append(udp_socket)
+        udp_socket.sendto(udp_query, ("127.0.0.1", proxy.port))
+        time.sleep(0.5)
+
+        start = time.monotonic()
+        proxy.process.send_signal(signal.SIGTERM)
+        tcp_answers = {}
+        for _ in tcp_queries:
+            response = receive_message(tcp_socket)
+            self.assertIsNotNone(response, "every in-flight TCP query is answered")
+            tcp_answers[response[:2]] = response
+        udp_socket.settimeout(2)
+        udp_answer, _ = udp_socket.recvfrom(65535)
+
+        for query in tcp_queries:
+            self.assertEqual(rcode_of(tcp_answers[query[:2]]), 2)
+        self.assertEqual(udp_answer[:2], udp_query[:2])
+        self.assertEqual(rcode_of(udp_answer), 2)
+        self.assertTrue(is_closed(tcp_socket, 2), "connection closed at shutdown")
+        self.assertEqual(proxy.process.wait(2), 0)
+        self.assertLess(time.monotonic() - start, 2.0)
+
+    def test_sigint_with_open_idle_connections(self):
+        proxy = self.start_proxy()
+        idle = [self.connect(proxy) for _ in range(5)]
+        idle[0].sendall(b"\x00\x40\x12")  # half of a message
+        time.sleep(0.2)
+        start = time.monotonic()
+        proxy.process.send_signal(signal.SIGINT)
+        self.assertEqual(proxy.process.wait(2), 0)
+        self.assertLess(time.monotonic() - start, 2.0)
+        for sock in idle:
+            self.assertTrue(is_closed(sock, 1))
+
     # --- connection limit
 
     def test_connection_limit(self):
