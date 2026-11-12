@@ -157,7 +157,8 @@ static void unlink_query(Upstream *upstream, Pending_query *query) {
     }
 }
 
-int upstream_forward(Upstream *upstream, const uint8_t *query_message, size_t length, const Client *client) {
+int upstream_forward(Upstream *upstream, const uint8_t *query_message, size_t length, const Dns_query *parsed,
+                     const Client *client) {
     if (upstream->outstanding >= MAX_OUTSTANDING_REQUESTS) {
         return UPSTREAM_REJECTED;
     }
@@ -167,7 +168,7 @@ int upstream_forward(Upstream *upstream, const uint8_t *query_message, size_t le
         return UPSTREAM_REJECTED;
     }
     query->client = *client;
-    query->client_id = dns_get_id(query_message);
+    query->query = *parsed;
     query->request = malloc(length);
     if (query->request == NULL) {
         free_query(query);
@@ -237,7 +238,7 @@ static void finish_query(Upstream *upstream, Pending_query *query, CURLcode resu
     } else {
         const char *failure = check_response(query, result);
         if (failure == NULL) {
-            dns_set_id(query->response, query->client_id); // the only change to the upstream message
+            dns_set_id(query->response, query->query.id); // the only change besides UDP truncation
             upstream->on_done(query, query->response, query->response_length);
         } else {
             fprintf(stderr, "Warning: upstream request failed: %s\n", failure);

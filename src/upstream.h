@@ -7,6 +7,7 @@
 
 #include "cli.h"
 #include "client.h"
+#include "dns.h"
 
 // Maximum number of upstream (DoH) requests in progress at the same time.
 // Required at least 64; queries above the cap are answered SERVFAIL.
@@ -22,7 +23,8 @@
 // by the HTTP exchange itself, so two clients using the same DNS ID never get mixed up.
 typedef struct Pending_query {
     Client client;               // where to send the response
-    uint16_t client_id;          // ID of the client's query, restored in the response
+    Dns_query query;             // parsed client's query: its ID is restored in the response,
+                                 // question and OPT are used for SERVFAIL
     uint8_t *request;            // query sent upstream with ID 0 (RFC 8484), the POST body
     size_t request_length;
     uint8_t *response;           // body of the HTTP response, grows as data arrives
@@ -54,8 +56,10 @@ typedef struct {
 // Returns 0 on success or an exit code on failure
 int upstream_init(Upstream *upstream, const Params_struct *params);
 
-// Starts a POST request with the query. Returns UPSTREAM_STARTED or UPSTREAM_REJECTED
-int upstream_forward(Upstream *upstream, const uint8_t *query, size_t length, const Client *client);
+// Starts a POST request with the query (message and its parsed form).
+// Returns UPSTREAM_STARTED or UPSTREAM_REJECTED
+int upstream_forward(Upstream *upstream, const uint8_t *message, size_t length, const Dns_query *parsed,
+                     const Client *client);
 
 // Lets libcurl make progress on all transfers (non-blocking) and finishes completed ones
 void upstream_perform(Upstream *upstream);

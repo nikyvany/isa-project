@@ -211,7 +211,6 @@ int check_and_parse_parameters(int argc, char *argv[], Params_struct *params) {
             continue;
         }
         if (strcmp(argv[i], "--insecure") == 0) {
-            // TODO: implementation for the insecure flag
             params->insecure = 1;
             continue;
         }

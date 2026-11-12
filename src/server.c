@@ -11,6 +11,7 @@
 #include "dns.h"
 #include "client.h"
 #include "tcp.h"
+#include "process.h"
 #include "exit_codes.h"
 
 #define LOOP_TIMEOUT_MS 1000 // maximum sleep of the event loop when nothing happens
@@ -34,44 +35,60 @@ static void send_udp_response(const Client *client, const uint8_t *response, siz
     }
 }
 
-static void send_response(const Client *client, const uint8_t *response, size_t response_length) {
+// Sends a response to the client: UDP responses over the limit are truncated, TCP ones never.
+// query is the parsed client's query (decides the UDP limit)
+static void send_response(const Client *client, const Dns_query *query, const uint8_t *response, size_t response_length) {
     if (client->socktype == SOCK_DGRAM) {
-        // TODO (phase 4): truncate UDP responses over 512 octets / the advertised EDNS size
-        send_udp_response(client, response, response_length);
+        size_t limit = dns_udp_limit(query);
+        if (response_length <= limit) {
+            send_udp_response(client, response, response_length);
+            return;
+        }
+        Dns_response truncated; // a copy: the original may be the upstream's buffer
+        memcpy(truncated.data, response, response_length);
+        truncated.length = dns_truncate(truncated.data, response_length, limit, query);
+        send_udp_response(client, truncated.data, truncated.length);
     } else if (client->connection != NULL) {
-        // TCP responses are never truncated. NULL: the connection is already closed
+        // NULL: the connection is already closed
         tcp_send_response(client->connection, response, response_length);
     }
 }
 
 // Called by the upstream module when a forwarded query is finished
 static void forward_finished(const Pending_query *query, const uint8_t *response, size_t response_length) {
-    uint8_t servfail[DNS_HEADER_SIZE];
+    Dns_response servfail;
 
     if (query->client.connection != NULL) {
         query->client.connection->pending_queries--;
     }
     if (response == NULL) {
-        // failure or shutdown: SERVFAIL built from the forwarded query with the client's ID
-        response_length = dns_build_servfail(query->request, query->client_id, servfail);
-        response = servfail;
+        // failure or shutdown: SERVFAIL with the question and OPT of the forwarded query
+        response_length = process_build_servfail(query->request, &query->query, &servfail);
+        response = servfail.data;
     }
-    send_response(&query->client, response, response_length);
-    // TODO (phase 5): query log line "forwarded <RCODE>"
+    send_response(&query->client, &query->query, response, response_length);
+    // TODO: query log line "forwarded <RCODE>"
 }
 
 // Common processing of one UDP datagram or TCP message. Returns MESSAGE_ACCEPTED or MESSAGE_DROPPED
 static int handle_message(const uint8_t *message, size_t length, const Client *client, void *context) {
     Upstream *upstream = context;
+    Process_result result;
 
-    // Steps 1 and 2 of message processing: too short or a response -> dropped, no answer
-    if (length < DNS_HEADER_SIZE || dns_is_response(message)) {
-        // TODO (phase 5): query log line "dropped"
+    process_message(message, length, &result);
+
+    if (result.verdict == VERDICT_DROPPED) {
+        // TODO: query log line "dropped"
         return MESSAGE_DROPPED;
     }
+    if (result.verdict != VERDICT_FORWARDED) {
+        // invalid (later also local and blocked): the response is built by the proxy
+        send_response(client, &result.query, result.response.data, result.response.length);
+        // TODO: query log line "invalid <RCODE>"
+        return MESSAGE_ACCEPTED;
+    }
 
-    // TODO (phase 4): steps 3-8 of message processing, zones and blocklists before forwarding
-    if (upstream_forward(upstream, message, length, client) == UPSTREAM_STARTED) {
+    if (upstream_forward(upstream, message, length, &result.query, client) == UPSTREAM_STARTED) {
         if (client->connection != NULL) {
             client->connection->pending_queries++;
         }
@@ -79,10 +96,9 @@ static int handle_message(const uint8_t *message, size_t length, const Client *c
     }
 
     // cap reached or the request could not be created: SERVFAIL at once
-    uint8_t servfail[DNS_HEADER_SIZE];
-    size_t servfail_length = dns_build_servfail(message, dns_get_id(message), servfail);
-    send_response(client, servfail, servfail_length);
-    // TODO (phase 5): query log line "forwarded SERVFAIL"
+    size_t servfail_length = process_build_servfail(message, &result.query, &result.response);
+    send_response(client, &result.query, result.response.data, servfail_length);
+    // TODO: query log line "forwarded SERVFAIL"
     return MESSAGE_ACCEPTED;
 }
 
