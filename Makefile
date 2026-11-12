@@ -38,6 +38,7 @@ test: $(TARGET)
 	bash tests/run_tests.sh
 	python3 tests/test_forwarding.py
 	python3 tests/test_tcp.py
+	python3 tests/test_messages.py
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET) tests/out

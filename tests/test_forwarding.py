@@ -18,6 +18,8 @@ tests can inspect every request it received. The path of the -u URL selects its 
   /upper-name   answer with the QNAME in upper case (must be accepted)
   /by-name      normal answer, delayed by <s> seconds if the first label is "sleep<s>"
   /big          normal answer with 60 A records (over 512 octets)
+  /big-<n>      normal answer with <n> A records
+  /big-opt      /big plus an OPT record with an option
 
 Run: python3 tests/test_forwarding.py (from the repository root, after `make`).
 """
@@ -71,6 +73,9 @@ def question_end(message):
     return position + 1 + 4
 
 
+UPSTREAM_OPT = b"\x00" + struct.pack("!HHIH", 41, 1232, 0, 6) + struct.pack("!HH", 15, 2) + b"\x00\x12"
+
+
 def build_answer(query, rcode=0, with_opt=False, qr=True, name_override=None, upper=False):
     """Deterministic upstream answer for a query (the ID is copied from the query)."""
     query_id, query_flags = struct.unpack("!HH", query[:4])
@@ -88,17 +93,20 @@ def build_answer(query, rcode=0, with_opt=False, qr=True, name_override=None, up
         ancount = 1
     additional = b""
     if with_opt:
-        additional = b"\x00" + struct.pack("!HHIH", 41, 1232, 0, 6) + struct.pack("!HH", 15, 2) + b"\x00\x12"
+        additional = UPSTREAM_OPT
     header = struct.pack("!HHHHHH", query_id, flags, 1, ancount, 0, 1 if with_opt else 0)
     return header + question + answers + additional
 
 
-def build_big_answer(query, count=60):
+def build_big_answer(query, count=60, with_opt=False):
     """Answer with many A records, longer than the 512-octet UDP limit."""
     answer = build_answer(query)
     record = b"\xc0\x0c" + struct.pack("!HHIH", TYPE_A, CLASS_IN, 300, 4)
     extra = b"".join(record + bytes([10, 0, index // 256, index % 256]) for index in range(count - 1))
-    return answer[:6] + struct.pack("!H", count) + answer[8:] + extra
+    message = answer[:6] + struct.pack("!H", count) + answer[8:] + extra
+    if with_opt:
+        message = message[:10] + struct.pack("!H", 1) + message[12:] + UPSTREAM_OPT
+    return message
 
 
 def first_label(message):
@@ -160,6 +168,10 @@ class DohHandler(BaseHTTPRequestHandler):
             self.reply(200, build_answer(body, rcode=3))
         elif path == "/big":
             self.reply(200, build_big_answer(body))
+        elif path == "/big-opt":
+            self.reply(200, build_big_answer(body, with_opt=True))
+        elif path.startswith("/big-"):
+            self.reply(200, build_big_answer(body, count=int(path[len("/big-"):])))
         elif path == "/with-opt":
             self.reply(200, build_answer(body, with_opt=True))
         else:
