@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "dns.h"
@@ -76,6 +77,24 @@ void dns_read_header(const uint8_t *message, Dns_query *query) {
     query->flags[1] = message[3];
 }
 
+// Appends one label octet in presentation form (RFC 1035 §5.1, as dig prints it):
+// letters in lower case, special characters as \c, octets outside 0x21..0x7E as \DDD
+static size_t append_label_octet(char *text, size_t text_length, uint8_t octet) {
+    uint8_t lower = ascii_lower(octet);
+
+    if (lower < 0x21 || lower > 0x7E) {
+        snprintf(text + text_length, 5, "\\%03u", (unsigned int)lower);
+        return text_length + 4;
+    }
+    if (strchr(".;()@$\"\\", lower) != NULL) {
+        text[text_length] = '\\';
+        text[text_length + 1] = (char)lower;
+        return text_length + 2;
+    }
+    text[text_length] = (char)lower;
+    return text_length + 1;
+}
+
 // Reads the uncompressed QNAME at offset. text may be NULL. Returns the offset after the name or 0
 static size_t parse_question_name(const uint8_t *message, size_t length, size_t offset, char *text) {
     size_t position = offset;
@@ -101,10 +120,8 @@ static size_t parse_question_name(const uint8_t *message, size_t length, size_t 
             return 0;
         }
         if (text != NULL) {
-            // TODO: escaping of dots and non-printable characters inside labels
             for (size_t i = 0; i < label_length; ++i) {
-                text[text_length] = (char)ascii_lower(message[position + 1 + i]);
-                text_length++;
+                text_length = append_label_octet(text, text_length, message[position + 1 + i]);
             }
             text[text_length] = '.';
             text_length++;

@@ -12,6 +12,7 @@
 #include "client.h"
 #include "tcp.h"
 #include "process.h"
+#include "log.h"
 #include "exit_codes.h"
 
 #define LOOP_TIMEOUT_MS 1000 // maximum sleep of the event loop when nothing happens
@@ -67,7 +68,8 @@ static void forward_finished(const Pending_query *query, const uint8_t *response
         response = servfail.data;
     }
     send_response(&query->client, &query->query, response, response_length);
-    // TODO: query log line "forwarded <RCODE>"
+    // the RCODE that was sent (truncation keeps it); also when the TCP client has already left
+    log_message(&query->client, &query->query, VERDICT_FORWARDED, dns_get_rcode(response));
 }
 
 // Common processing of one UDP datagram or TCP message. Returns MESSAGE_ACCEPTED or MESSAGE_DROPPED
@@ -78,13 +80,13 @@ static int handle_message(const uint8_t *message, size_t length, const Client *c
     process_message(message, length, &result);
 
     if (result.verdict == VERDICT_DROPPED) {
-        // TODO: query log line "dropped"
+        log_message(client, &result.query, VERDICT_DROPPED, LOG_NO_RCODE);
         return MESSAGE_DROPPED;
     }
     if (result.verdict != VERDICT_FORWARDED) {
         // invalid (later also local and blocked): the response is built by the proxy
         send_response(client, &result.query, result.response.data, result.response.length);
-        // TODO: query log line "invalid <RCODE>"
+        log_message(client, &result.query, result.verdict, dns_get_rcode(result.response.data));
         return MESSAGE_ACCEPTED;
     }
 
@@ -98,7 +100,7 @@ static int handle_message(const uint8_t *message, size_t length, const Client *c
     // cap reached or the request could not be created: SERVFAIL at once
     size_t servfail_length = process_build_servfail(message, &result.query, &result.response);
     send_response(client, &result.query, result.response.data, servfail_length);
-    // TODO: query log line "forwarded SERVFAIL"
+    log_message(client, &result.query, VERDICT_FORWARDED, DNS_RCODE_SERVFAIL);
     return MESSAGE_ACCEPTED;
 }
 

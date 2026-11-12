@@ -9,7 +9,9 @@
 #define DNS_HEADER_SIZE 12
 #define DNS_MAX_MESSAGE_SIZE 65535
 #define DNS_MAX_NAME_SIZE 255        // wire format, length octets included
-#define DNS_NAME_TEXT_SIZE 256       // text form "www.example.com." with the terminating NUL
+// Text form "www.example.com." with escapes and the terminating NUL: one octet of a label
+// takes up to 4 characters (\DDD), 253 octets + 1 dot + NUL fit
+#define DNS_NAME_TEXT_SIZE 1024
 
 #define DNS_UDP_LIMIT 512            // UDP response limit without OPT (RFC 1035)
 #define DNS_EDNS_UDP_SIZE 1232       // payload size in our OPT, upper clamp of the client's size
@@ -37,7 +39,7 @@ typedef struct {
     size_t question_length;          // question_length 0: not parsed, responses carry QDCOUNT 0
     uint16_t qtype;
     uint16_t qclass;
-    char name[DNS_NAME_TEXT_SIZE];   // QNAME in lower case with a trailing dot, "." for the root
+    char name[DNS_NAME_TEXT_SIZE];   // QNAME in presentation form: lower case, escaped, trailing dot, "." for the root
     int has_opt;                     // the query carries an OPT record (valid after step 6)
     uint16_t udp_size;               // payload size advertised in the OPT
 } Dns_query;
