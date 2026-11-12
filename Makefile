@@ -39,6 +39,7 @@ test: $(TARGET)
 	python3 tests/test_forwarding.py
 	python3 tests/test_tcp.py
 	python3 tests/test_messages.py
+	python3 tests/test_log.py
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET) tests/out

@@ -307,9 +307,11 @@ fi
 # ---------------------------------------------------------------------------
 echo "== stdout carries only the help text and the query log =="
 
-# Static check: printf/puts/stdout may be used only inside print_help() in src/cli.c.
+# Static check: printf/puts/stdout may be used only inside print_help() in src/cli.c
+# and in the query log module src/log.c.
 violations=$(grep -nE '(^|[^a-z_])(printf|puts|putchar|vprintf)[[:space:]]*\(|[^a-z_]stdout[^a-z_]|STDOUT_FILENO' "$ROOT_DIR"/src/*.c /dev/null |
     while IFS=: read -r file lineno rest; do
+        [ "$file" = "$ROOT_DIR/src/log.c" ] && continue
         if [ "$file" = "$ROOT_DIR/src/cli.c" ]; then
             start=$(grep -n '^void print_help' "$file" | cut -d: -f1)
             end=$(awk -v s="$start" 'NR > s && /^}/ { print NR; exit }' "$file")
@@ -318,9 +320,9 @@ violations=$(grep -nE '(^|[^a-z_])(printf|puts|putchar|vprintf)[[:space:]]*\(|[^
         echo "$file:$lineno:$rest"
     done)
 if [ -z "$violations" ]; then
-    pass "sources write to stdout only in print_help()"
+    pass "sources write to stdout only in print_help() and log.c"
 else
-    fail "sources write to stdout only in print_help()" "$violations"
+    fail "sources write to stdout only in print_help() and log.c" "$violations"
 fi
 
 # Query log line format from the assignment, rewritten from PCRE to POSIX ERE

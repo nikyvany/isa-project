@@ -240,15 +240,20 @@ def free_port():
 
 
 class Proxy:
-    def __init__(self, url, timeout=3, extra_args=(), env=None):
+    def __init__(self, url, timeout=3, extra_args=(), env=None, address="127.0.0.1"):
+        self.address = address
+        self.family = socket.AF_INET6 if ":" in address else socket.AF_INET
         self.port = free_port()
-        args = [PROXY, "-u", url, "-p", str(self.port), "-a", "127.0.0.1", "-w", str(timeout)]
+        args = [PROXY, "-u", url, "-p", str(self.port), "-a", address, "-w", str(timeout)]
         args += list(extra_args)
         self.process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
         self.stderr_lines = []
+        self.stdout_lines = []  # query log; read all the time, a full pipe would block the proxy
         self.listening = threading.Event()
         self.reader = threading.Thread(target=self._read_stderr, daemon=True)
         self.reader.start()
+        self.log_reader = threading.Thread(target=self._read_stdout, daemon=True)
+        self.log_reader.start()
         if not self.listening.wait(5):
             self.stop()
             raise RuntimeError("proxy did not start: %r" % self.stderr_lines)
@@ -263,13 +268,17 @@ class Proxy:
                 if count == 2:  # -a 127.0.0.1: UDP and TCP
                     self.listening.set()
 
+    def _read_stdout(self):
+        for line in self.process.stdout:
+            self.stdout_lines.append(line.decode(errors="replace").rstrip("\n"))
+
     def query(self, message, timeout=5.0, sock=None):
         own_socket = sock is None
         if own_socket:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock = socket.socket(self.family, socket.SOCK_DGRAM)
         try:
             sock.settimeout(timeout)
-            sock.sendto(message, ("127.0.0.1", self.port))
+            sock.sendto(message, (self.address, self.port))
             data, sender = sock.recvfrom(65535)
             assert sender[1] == self.port, "response must leave from the listening socket"
             return data
@@ -289,6 +298,8 @@ class Proxy:
             self.process.wait()
             return None
         finally:
+            self.reader.join(1)
+            self.log_reader.join(1)
             self.process.stdout.close()
             self.process.stderr.close()
 
@@ -448,6 +459,12 @@ class ForwardingTest(unittest.TestCase):
         # The cap is released after the answers: a new query is forwarded again
         query = build_query(0x2fff, "after-cap.example")
         self.assertEqual(proxy.query(query, timeout=4), build_answer(query))
+
+        # Every query is logged "forwarded", those above the cap with SERVFAIL
+        proxy.stop()
+        forwarded = [line for line in proxy.stdout_lines if line.split(" ")[4] == "forwarded"]
+        self.assertEqual(len(forwarded), count + 1)
+        self.assertGreaterEqual(len([line for line in forwarded if line.endswith(" SERVFAIL")]), count - cap)
 
     # --- dropped messages (steps 1 and 2)
 
