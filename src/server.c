@@ -140,10 +140,6 @@ int run_server(Listener_set *set, Upstream *upstream) {
     Tcp_connection_set connections;
     int result = 0;
 
-    if (signals_init() != 0) {
-        perror("signals_init");
-        return EX_OSERR;
-    }
     upstream->on_done = forward_finished;
     tcp_init(&connections);
 
@@ -218,6 +214,5 @@ int run_server(Listener_set *set, Upstream *upstream) {
     // (TCP answers are sent only if the socket accepts them at once), then connections are closed
     upstream_abort_all(upstream);
     tcp_close_all(&connections);
-    signals_cleanup();
     return result;
 }

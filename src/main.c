@@ -4,7 +4,9 @@
 #include "cli.h"
 #include "net.h"
 #include "server.h"
+#include "signals.h"
 #include "upstream.h"
+#include "exit_codes.h"
 
 int main(int argc, char *argv[]) {
     Params_struct params;
@@ -46,10 +48,23 @@ int main(int argc, char *argv[]) {
         free_params(&params);
         return result;
     }
+
+    // Until now SIGINT / SIGTERM keep their default action and terminate the process
+    // (a signal before the "listening on" lines must end with a non-zero status).
+    // The handlers are installed before the lines are printed, so a signal sent right after
+    // seeing them is always handled and ends with 0
+    if (signals_init() != 0) {
+        perror("signals_init");
+        close_listeners(&listeners);
+        upstream_cleanup(&upstream);
+        free_params(&params);
+        return EX_OSERR;
+    }
     print_listeners(&listeners);
 
     result = run_server(&listeners, &upstream);
 
+    signals_cleanup();
     close_listeners(&listeners);
     upstream_cleanup(&upstream);
     free_params(&params);
