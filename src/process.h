@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "dns.h"
+#include "blocklist.h"
 
 // Verdict of a message (assignment, table "Verdict")
 typedef enum {
@@ -15,6 +16,11 @@ typedef enum {
     VERDICT_FORWARDED,  // to be sent to the upstream
 } Verdict;
 
+// Data loaded at start-up that decides local answers
+typedef struct {
+    const Blocklist *blocklist;
+} Local_data;
+
 typedef struct {
     Verdict verdict;
     Dns_query query;        // what was read from the message (also for forwarding and the log)
@@ -23,7 +29,7 @@ typedef struct {
 
 // Checks the message in the order required by the assignment and decides its verdict.
 // For INVALID / LOCAL / BLOCKED the response is ready in result->response (not truncated yet)
-void process_message(const uint8_t *message, size_t length, Process_result *result);
+void process_message(const uint8_t *message, size_t length, const Local_data *local, Process_result *result);
 
 // SERVFAIL for a forwarded query that failed (upstream error, cap, shutdown).
 // message is the forwarded query, its question is copied; query is its parsed form

@@ -6,12 +6,16 @@
 #include "server.h"
 #include "signals.h"
 #include "upstream.h"
+#include "blocklist.h"
+#include "process.h"
 #include "exit_codes.h"
 
 int main(int argc, char *argv[]) {
     Params_struct params;
     Listener_set listeners;
     Upstream upstream;
+    Blocklist blocklist;
+    Local_data local;
     int result;
 
     // Writing to a socket closed by the client must not kill the proxy
@@ -34,10 +38,23 @@ int main(int argc, char *argv[]) {
         return result;
     }
 
+    // All blocklists are parsed before serving; any error ends the start-up (EX_CONFIG)
+    blocklist_init(&blocklist);
+    for (int i = 0; i < params.blocklist_count; ++i) {
+        result = blocklist_load(&blocklist, params.blocklist[i]);
+        if (result != 0) {
+            blocklist_free(&blocklist);
+            free_params(&params);
+            return result;
+        }
+    }
+    local.blocklist = &blocklist;
+
     raise_fd_limit();
 
     result = upstream_init(&upstream, &params);
     if (result != 0) {
+        blocklist_free(&blocklist);
         free_params(&params);
         return result;
     }
@@ -45,6 +62,7 @@ int main(int argc, char *argv[]) {
     result = open_listeners(params.address, params.port, &listeners);
     if (result != 0) {
         upstream_cleanup(&upstream);
+        blocklist_free(&blocklist);
         free_params(&params);
         return result;
     }
@@ -57,16 +75,18 @@ int main(int argc, char *argv[]) {
         perror("signals_init");
         close_listeners(&listeners);
         upstream_cleanup(&upstream);
+        blocklist_free(&blocklist);
         free_params(&params);
         return EX_OSERR;
     }
     print_listeners(&listeners);
 
-    result = run_server(&listeners, &upstream);
+    result = run_server(&listeners, &upstream, &local);
 
     signals_cleanup();
     close_listeners(&listeners);
     upstream_cleanup(&upstream);
+    blocklist_free(&blocklist);
     free_params(&params);
     return result;
 }

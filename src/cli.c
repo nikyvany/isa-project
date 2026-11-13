@@ -228,7 +228,7 @@ int check_and_parse_parameters(int argc, char *argv[], Params_struct *params) {
 }
 
 
-static int check_regular_readable_file(const char *path) { // returns 0 if ok, EX_CONFIG otherwise
+int check_input_file(const char *path) {
     struct stat file_info;
     FILE *file;
 
@@ -251,14 +251,9 @@ static int check_regular_readable_file(const char *path) { // returns 0 if ok, E
 }
 
 int check_input_files(const Params_struct *params) {
-    // TODO: replace by real parsing of zone files and blocklists (they also exit with EX_CONFIG)
+    // TODO: replace by real parsing of zone files (blocklists are loaded by blocklist_load)
     for (int i = 0; i < params->zonefile_count; ++i) {
-        if (check_regular_readable_file(params->zonefile[i]) != 0) {
-            return EX_CONFIG;
-        }
-    }
-    for (int i = 0; i < params->blocklist_count; ++i) {
-        if (check_regular_readable_file(params->blocklist[i]) != 0) {
+        if (check_input_file(params->zonefile[i]) != 0) {
             return EX_CONFIG;
         }
     }

@@ -72,19 +72,26 @@ static void forward_finished(const Pending_query *query, const uint8_t *response
     log_message(&query->client, &query->query, VERDICT_FORWARDED, dns_get_rcode(response));
 }
 
+// What handle_message() needs besides the message
+typedef struct {
+    Upstream *upstream;
+    const Local_data *local;
+} Server_context;
+
 // Common processing of one UDP datagram or TCP message. Returns MESSAGE_ACCEPTED or MESSAGE_DROPPED
 static int handle_message(const uint8_t *message, size_t length, const Client *client, void *context) {
-    Upstream *upstream = context;
+    Server_context *server = context;
+    Upstream *upstream = server->upstream;
     Process_result result;
 
-    process_message(message, length, &result);
+    process_message(message, length, server->local, &result);
 
     if (result.verdict == VERDICT_DROPPED) {
         log_message(client, &result.query, VERDICT_DROPPED, LOG_NO_RCODE);
         return MESSAGE_DROPPED;
     }
     if (result.verdict != VERDICT_FORWARDED) {
-        // invalid (later also local and blocked): the response is built by the proxy
+        // invalid, blocked (later also local): the response is built by the proxy
         send_response(client, &result.query, result.response.data, result.response.length);
         log_message(client, &result.query, result.verdict, dns_get_rcode(result.response.data));
         return MESSAGE_ACCEPTED;
@@ -104,7 +111,7 @@ static int handle_message(const uint8_t *message, size_t length, const Client *c
     return MESSAGE_ACCEPTED;
 }
 
-static void handle_udp_message(const Listener *listener, Upstream *upstream) {
+static void handle_udp_message(const Listener *listener, Server_context *server) {
     uint8_t buffer[UDP_BUFFER_SIZE];
     Client client;
 
@@ -128,7 +135,7 @@ static void handle_udp_message(const Listener *listener, Upstream *upstream) {
         }
         return;
     }
-    handle_message(buffer, (size_t)received_length, &client, upstream);
+    handle_message(buffer, (size_t)received_length, &client, server);
 }
 
 static void add_watched_fd(struct curl_waitfd *fds, int *count, int fd, short events) {
@@ -151,12 +158,14 @@ static void close_finished_connections(Tcp_connection_set *connections, Upstream
     }
 }
 
-int run_server(Listener_set *set, Upstream *upstream) {
+int run_server(Listener_set *set, Upstream *upstream, const Local_data *local) {
     // Our own file descriptors watched together with libcurl's sockets by curl_multi_poll():
     // all listeners, the read end of the signal pipe and the TCP connections
     struct curl_waitfd extra_fds[MAX_WATCHED_FDS];
     Tcp_connection_set connections;
     int result = 0;
+
+    Server_context server = {upstream, local};
 
     upstream->on_done = forward_finished;
     tcp_init(&connections);
@@ -207,7 +216,7 @@ int run_server(Listener_set *set, Upstream *upstream) {
                 continue;
             }
             if (set->items[i].socktype == SOCK_DGRAM) {
-                handle_udp_message(&set->items[i], upstream);
+                handle_udp_message(&set->items[i], &server);
             } else {
                 tcp_accept(&connections, set->items[i].fd);
             }
@@ -220,7 +229,7 @@ int run_server(Listener_set *set, Upstream *upstream) {
                 tcp_write(connections.items[i]);
             }
             if ((revents & CURL_WAIT_POLLIN) && tcp_wants_read(connections.items[i])) {
-                tcp_read(connections.items[i], handle_message, upstream);
+                tcp_read(connections.items[i], handle_message, &server);
             }
         }
 

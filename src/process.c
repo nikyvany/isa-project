@@ -15,7 +15,7 @@ static void reject(Process_result *result, const uint8_t *message, int rcode) {
     build_response(result, message, rcode, 0);
 }
 
-void process_message(const uint8_t *message, size_t length, Process_result *result) {
+void process_message(const uint8_t *message, size_t length, const Local_data *local, Process_result *result) {
     Dns_sections sections;
 
     memset(&result->query, 0, sizeof(result->query));
@@ -68,7 +68,12 @@ void process_message(const uint8_t *message, size_t length, Process_result *resu
 
     // 9. a loaded zone wins over blocklists, everything else goes to the upstream
     // TODO: zones -> VERDICT_LOCAL
-    // TODO: blocklists -> VERDICT_BLOCKED (NXDOMAIN, empty answer and authority)
+    if (blocklist_matches(local->blocklist, message + result->query.question_offset)) {
+        // NXDOMAIN whatever the QTYPE, empty answer and authority, nothing goes to the upstream
+        result->verdict = VERDICT_BLOCKED;
+        build_response(result, message, DNS_RCODE_NXDOMAIN, 0);
+        return;
+    }
     result->verdict = VERDICT_FORWARDED;
 }
 
