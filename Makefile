@@ -41,6 +41,7 @@ test: $(TARGET)
 	python3 tests/test_messages.py
 	python3 tests/test_log.py
 	python3 tests/test_blocklist.py
+	python3 tests/test_zones.py
 
 clean:
 	rm -rf $(BUILD_DIR) $(TARGET) tests/out

@@ -61,3 +61,7 @@
 78 -u https://dns.example -b {DIR}
 78 -u https://dns.example -b -
 78 -u https://dns.example -b {DIR}/empty.txt -b {DIR}/does-not-exist.txt
+
+# a zone file without SOA (here an empty one), the same zone twice -> EX_CONFIG
+78 -u https://dns.example -z {DIR}/empty.txt
+78 -u https://dns.example -z {DIR}/home.lan.zone -z {DIR}/home.lan.zone

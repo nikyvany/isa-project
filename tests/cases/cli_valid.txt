@@ -14,4 +14,4 @@
 2 -u https://dns.example/dns-query -p {PORT} -a 0.0.0.0
 2 -u https://dns.example/dns-query -p {PORT} -a ::
 4 -u https://dns.example/dns-query -p {PORT} -z {DIR}/home.lan.zone -b {DIR}/ads.txt
-4 -u https://dns.example/dns-query -p {PORT} -z {DIR}/home.lan.zone -z {DIR}/empty.txt -b {DIR}/ads.txt -b {DIR}/empty.txt
+4 -u https://dns.example/dns-query -p {PORT} -z {DIR}/home.lan.zone -b {DIR}/ads.txt -b {DIR}/empty.txt
