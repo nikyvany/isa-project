@@ -1,9 +1,9 @@
 <!-- Created with AI assistance (Claude, Anthropic): structure and text drafted with AI, reviewed by the author. -->
 
-# isa-dnsproxy: filtrující DNS proxy s DoH upstreamem
+# ISA Project - Filtering DNS-to-DoH Proxy
 
-**Autorka:** Nikol Vaněčková
-**Projekt:** ISA Project - Filtering DNS-to-DoH Proxy
+**Jméno a příjmení:** Nikol Vaněčková
+**xlogin:** xvanecn00
 
 ## Obsah
 
@@ -604,6 +604,8 @@ Celkem 212 testů, všechny prošly. Výstup je zkrácený na souhrnné řádky.
 
 Jeden test (`test_log_line`) při prvním běhu na VM selhal. Šlo o chybu testu: hledal řádek logu podle pořadí, ale proxy zapisuje řádek až po odeslání odpovědi, takže řádek předchozího dotazu mohl dorazit později. Test teď hledá řádek podle jména a typu, stejně jako testy zadání.
 
+Při dalším běhu jednou selhal test limitu 256 (`test_queries_above_cap_answered_servfail_at_once`). Posílal 300 UDP dotazů najednou a část se ztratila v přijímacím bufferu jádra dřív, než je proxy stihla přečíst (proxy čte jeden datagram za kolo smyčky). UDP takovou ztrátu dovoluje. Test teď posílá dotazy po 25 s pauzou 10 ms; limit se tím naplní stejně, protože upstream odpovídá až po 2 s. Výsledky výše jsou z běhu po obou opravách.
+
 ### 13.3 Ukázky s `dig`
 
 Spuštění pro všechny ukázky (soubory `home.lan.zone` a `ads.txt` jsou příklady ze zadání):
@@ -751,12 +753,12 @@ Rozdíly jsou jen v ID, TTL a paddingu a všechny mají vysvětlení mimo proxy.
 
 ## 15. Použití AI
 
-TODO: popis použití AI
+Pomoc AI jsem vyhledávala zejména při pochopení projektu a jeho dílčích částí, komunikovala jsem s ChatGPT a Claude ohledně toho jak si projekt rozdělit na části a když jsem se zasekla u problému tak jsem hledala možné implementace na internetu a probírala s AI, která z variant dává smysl. Například při volbě velikosti různých proměnných, které jsou závislé ať už na MacOS vs Linux nebo jiných okolnostech, např. které chybové hlášky kde mají nastat. Dále jsem si nechala vygenerovat testy a testovací scénáře. A také komentáře pro zpětnou orientaci v kódu, aby byly jasnější a čitelnější. Makefile a dokumentace jsou také z velké části tvorbou AI - Claude. 
 
 Podpůrné soubory vytvořené s pomocí AI (Claude, Anthropic), označené v hlavičce souboru:
 
 - `Makefile`, `.gitignore`;
-- `tests/run_tests.sh`, `tests/cases/*`, `tests/test_*.py`;
+- `tests/*`;
 - text `README.md` a `CHANGELOG.md`.
 
 ## 16. Literatura
