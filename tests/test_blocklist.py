@@ -19,7 +19,8 @@ import time
 import unittest
 
 from test_forwarding import PROXY, Proxy, TestUpstream, build_answer, build_query, rcode_of
-from test_messages import MessageTest, header, message_with
+import test_messages  # module import: a class imported by name would be run here a second time
+from test_messages import header, message_with
 from test_tcp import frame, receive_message
 
 NXDOMAIN = 3
@@ -60,7 +61,7 @@ def raw_name(*labels):
 
 
 class BlocklistTest(unittest.TestCase):
-    assert_built = MessageTest.assert_built
+    assert_built = test_messages.MessageTest.assert_built
 
     @classmethod
     def setUpClass(cls):
@@ -152,11 +153,15 @@ class BlocklistTest(unittest.TestCase):
     def test_log_line(self):
         before = len(self.proxy.stdout_lines)
         self.assert_blocked(message_with("Log.ADS.example.com", qtype=28))
+        # the line is written after the response is sent and lines of earlier queries may still
+        # be arriving, so it is found by its name, not by its position (as the assignment's tests do)
         deadline = time.monotonic() + 2
-        while len(self.proxy.stdout_lines) <= before and time.monotonic() < deadline:
+        lines = []
+        while not lines and time.monotonic() < deadline:
+            lines = [line for line in self.proxy.stdout_lines[before:] if " log.ads.example.com. " in line]
             time.sleep(0.02)
-        line = self.proxy.stdout_lines[before]
-        self.assertEqual(line.split(" ")[2:], ["log.ads.example.com.", "AAAA", "blocked", "NXDOMAIN"])
+        self.assertEqual(len(lines), 1, self.proxy.stdout_lines)
+        self.assertEqual(lines[0].split(" ")[2:], ["log.ads.example.com.", "AAAA", "blocked", "NXDOMAIN"])
 
     def test_invalid_query_not_blocked(self):
         # steps 3-8 come first: a blocked name with QCLASS CH is invalid, not blocked

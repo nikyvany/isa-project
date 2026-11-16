@@ -424,11 +424,15 @@ class ZoneTest(unittest.TestCase):
         for name, qtype, rcode in (("Router.home.lan", "AAAA", "NOERROR"), ("nope.home.lan", "MX", "NXDOMAIN")):
             before = len(self.proxy.stdout_lines)
             self.ask(name, qtype)
+            # found by name, not by position: lines of earlier queries may still be arriving
+            needle = " %s. %s " % (name.lower(), qtype)
             deadline = time.monotonic() + 2
-            while len(self.proxy.stdout_lines) <= before and time.monotonic() < deadline:
+            lines = []
+            while not lines and time.monotonic() < deadline:
+                lines = [line for line in self.proxy.stdout_lines[before:] if needle in line]
                 time.sleep(0.02)
-            self.assertEqual(self.proxy.stdout_lines[before].split(" ")[2:],
-                             [name.lower() + ".", qtype, "local", rcode])
+            self.assertEqual(len(lines), 1, self.proxy.stdout_lines)
+            self.assertEqual(lines[0].split(" ")[2:], [name.lower() + ".", qtype, "local", rcode])
 
     def test_invalid_query_before_zone(self):
         response = self.proxy.query(message_with("router.home.lan", qclass=3), timeout=3)
