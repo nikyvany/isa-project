@@ -434,8 +434,13 @@ class ForwardingTest(unittest.TestCase):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 20)
         try:
             start = time.monotonic()
-            for query in queries.values():
+            # Sent in short bursts: 300 datagrams at once can overflow the proxy's kernel receive
+            # buffer (each small datagram is accounted at about 1 KiB) and UDP drops the rest
+            # silently. The whole batch still takes far less than the upstream delay
+            for index, query in enumerate(queries.values()):
                 sock.sendto(query, ("127.0.0.1", proxy.port))
+                if index % 25 == 24:
+                    time.sleep(0.01)
             answers = {}
             servfail_times = []
             sock.settimeout(6)
