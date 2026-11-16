@@ -250,12 +250,3 @@ int check_input_file(const char *path) {
     return 0;
 }
 
-int check_input_files(const Params_struct *params) {
-    // TODO: replace by real parsing of zone files (blocklists are loaded by blocklist_load)
-    for (int i = 0; i < params->zonefile_count; ++i) {
-        if (check_input_file(params->zonefile[i]) != 0) {
-            return EX_CONFIG;
-        }
-    }
-    return 0;
-}

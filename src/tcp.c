@@ -110,6 +110,7 @@ static void process_bytes(Tcp_connection *connection, const uint8_t *data, size_
                 continue;
             }
 
+            // Big-endian conversion taken from the internet
             connection->message_length = ((size_t)connection->length_prefix[0] << 8) | connection->length_prefix[1];
             if (connection->message_length == 0) {
                 deliver_message(connection, handler, context); // empty message, dropped by the handler
@@ -208,6 +209,7 @@ void tcp_send_response(Tcp_connection *connection, const uint8_t *response, size
         return;
     }
     connection->output = new_output;
+    // Big-endian conversion taken from the internet
     connection->output[connection->output_length] = (uint8_t)(response_length >> 8);
     connection->output[connection->output_length + 1] = (uint8_t)(response_length & 0xFF);
     memcpy(connection->output + connection->output_length + 2, response, response_length);

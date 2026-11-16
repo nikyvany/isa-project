@@ -6,6 +6,7 @@
 
 #include "dns.h"
 #include "blocklist.h"
+#include "zone.h"
 
 // Verdict of a message (assignment, table "Verdict")
 typedef enum {
@@ -18,6 +19,7 @@ typedef enum {
 
 // Data loaded at start-up that decides local answers
 typedef struct {
+    const Zone_set *zones;
     const Blocklist *blocklist;
 } Local_data;
 

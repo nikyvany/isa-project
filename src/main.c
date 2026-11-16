@@ -7,6 +7,7 @@
 #include "signals.h"
 #include "upstream.h"
 #include "blocklist.h"
+#include "zone.h"
 #include "process.h"
 #include "exit_codes.h"
 
@@ -14,6 +15,7 @@ int main(int argc, char *argv[]) {
     Params_struct params;
     Listener_set listeners;
     Upstream upstream;
+    Zone_set zones;
     Blocklist blocklist;
     Local_data local;
     int result;
@@ -32,28 +34,29 @@ int main(int argc, char *argv[]) {
         return result;
     }
 
-    result = check_input_files(&params);
+    // All zone files and blocklists are parsed before serving; any error ends the start-up (EX_CONFIG)
+    zone_set_init(&zones);
+    blocklist_init(&blocklist);
+    for (int i = 0; i < params.zonefile_count && result == 0; ++i) {
+        result = zone_load(&zones, params.zonefile[i]);
+    }
+    for (int i = 0; i < params.blocklist_count && result == 0; ++i) {
+        result = blocklist_load(&blocklist, params.blocklist[i]);
+    }
     if (result != 0) {
+        zone_set_free(&zones);
+        blocklist_free(&blocklist);
         free_params(&params);
         return result;
     }
-
-    // All blocklists are parsed before serving; any error ends the start-up (EX_CONFIG)
-    blocklist_init(&blocklist);
-    for (int i = 0; i < params.blocklist_count; ++i) {
-        result = blocklist_load(&blocklist, params.blocklist[i]);
-        if (result != 0) {
-            blocklist_free(&blocklist);
-            free_params(&params);
-            return result;
-        }
-    }
+    local.zones = &zones;
     local.blocklist = &blocklist;
 
     raise_fd_limit();
 
     result = upstream_init(&upstream, &params);
     if (result != 0) {
+        zone_set_free(&zones);
         blocklist_free(&blocklist);
         free_params(&params);
         return result;
@@ -62,6 +65,7 @@ int main(int argc, char *argv[]) {
     result = open_listeners(params.address, params.port, &listeners);
     if (result != 0) {
         upstream_cleanup(&upstream);
+        zone_set_free(&zones);
         blocklist_free(&blocklist);
         free_params(&params);
         return result;
@@ -75,6 +79,7 @@ int main(int argc, char *argv[]) {
         perror("signals_init");
         close_listeners(&listeners);
         upstream_cleanup(&upstream);
+        zone_set_free(&zones);
         blocklist_free(&blocklist);
         free_params(&params);
         return EX_OSERR;
@@ -86,6 +91,7 @@ int main(int argc, char *argv[]) {
     signals_cleanup();
     close_listeners(&listeners);
     upstream_cleanup(&upstream);
+    zone_set_free(&zones);
     blocklist_free(&blocklist);
     free_params(&params);
     return result;

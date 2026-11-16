@@ -91,7 +91,7 @@ static int handle_message(const uint8_t *message, size_t length, const Client *c
         return MESSAGE_DROPPED;
     }
     if (result.verdict != VERDICT_FORWARDED) {
-        // invalid, blocked (later also local): the response is built by the proxy
+        // invalid, local, blocked: the response is built by the proxy
         send_response(client, &result.query, result.response.data, result.response.length);
         log_message(client, &result.query, result.verdict, dns_get_rcode(result.response.data));
         return MESSAGE_ACCEPTED;

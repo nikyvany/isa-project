@@ -25,10 +25,22 @@
 #define DNS_RCODE_NOTIMP 4
 #define DNS_RCODE_REFUSED 5
 
+#define DNS_TYPE_A 1
+#define DNS_TYPE_NS 2
+#define DNS_TYPE_CNAME 5
+#define DNS_TYPE_SOA 6
+#define DNS_TYPE_MX 15
+#define DNS_TYPE_AAAA 28
 #define DNS_TYPE_OPT 41
 #define DNS_TYPE_IXFR 251
 #define DNS_TYPE_AXFR 252
+#define DNS_TYPE_ANY 255
 #define DNS_CLASS_IN 1
+
+// Sections of a response, in the order they are written
+#define DNS_SECTION_ANSWER 0
+#define DNS_SECTION_AUTHORITY 1
+#define DNS_SECTION_ADDITIONAL 2
 
 // What the proxy reads from a query. Filled step by step by the message processing:
 // id and flags always, the question after step 5, has_opt / udp_size after step 6
@@ -66,6 +78,12 @@ int dns_get_opcode(const uint8_t *message);
 int dns_get_rcode(const uint8_t *message);
 uint16_t dns_get_qdcount(const uint8_t *message);
 
+// Mnemonic of a type from the IANA registry ("AAAA"), NULL if the value is not registered
+const char *dns_type_text(uint16_t type);
+
+// Value of a registered type given by its mnemonic (case-insensitive) or as TYPE<n>, else -1
+int dns_type_from_text(const char *text);
+
 // Fills id and flags of query from the header (the message has at least DNS_HEADER_SIZE octets)
 void dns_read_header(const uint8_t *message, Dns_query *query);
 
@@ -85,6 +103,14 @@ int dns_same_question(const uint8_t *first, size_t first_length, const uint8_t *
 // the client's ID and the question copied from message (QDCOUNT 0 if it was not parsed)
 void dns_response_start(Dns_response *response, const uint8_t *message, const Dns_query *query,
                         int rcode, int authoritative);
+
+void dns_response_set_rcode(Dns_response *response, int rcode);
+
+// Appends one record (class IN, owner and data in wire format, names uncompressed) to the
+// section and increases its count. Sections must be filled in order. Returns 0, or -1 if the
+// record would not fit into a message together with an OPT
+int dns_response_add_record(Dns_response *response, int section, const uint8_t *owner, size_t owner_length,
+                            uint16_t type, uint32_t ttl, const uint8_t *data, uint16_t data_length);
 
 // Appends a bare OPT record: root owner, payload size 1232, version 0, no options
 void dns_response_add_opt(Dns_response *response);

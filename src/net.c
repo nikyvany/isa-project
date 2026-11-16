@@ -74,7 +74,7 @@ static int create_socket(int family, int socktype, const char *address, int port
     struct sockaddr_storage addr;
     socklen_t addr_len;
     int sockfd;
-    int option_on = 1;
+    int option_on = 1; // checked by setsockopt() for SO_REUSEADDR and IPV6_V6ONLY
     int saved_errno;
 
     addr_len = make_address(family, address, port, &addr);

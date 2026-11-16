@@ -67,8 +67,17 @@ void process_message(const uint8_t *message, size_t length, const Local_data *lo
     }
 
     // 9. a loaded zone wins over blocklists, everything else goes to the upstream
-    // TODO: zones -> VERDICT_LOCAL
-    if (blocklist_matches(local->blocklist, message + result->query.question_offset)) {
+    const uint8_t *qname = message + result->query.question_offset;
+    const Zone *zone = zone_set_find(local->zones, qname, result->query.question_length - 4);
+    if (zone != NULL) {
+        result->verdict = VERDICT_LOCAL;
+        zone_answer(local->zones, zone, message, &result->query, &result->response);
+        if (result->query.has_opt) {
+            dns_response_add_opt(&result->response);
+        }
+        return;
+    }
+    if (blocklist_matches(local->blocklist, qname)) {
         // NXDOMAIN whatever the QTYPE, empty answer and authority, nothing goes to the upstream
         result->verdict = VERDICT_BLOCKED;
         build_response(result, message, DNS_RCODE_NXDOMAIN, 0);
